@@ -5,6 +5,12 @@
 # PROMPT : column title from table items don't have casing rule applied yet, adjust the rule in config.py to cover title as well
 # PROMPT : Adjust the config.py and pipeline.py to cover all the potential stray symbols in all columns
 # PROMPT : Adding rules to config.py and layer/silver.py to ensure that all the table have primary key and foreign key that allow all the table to be connected to each other
+# PROMPT : Flagged all the data is unexpected from the categorical data. Here are the value that we expecting
+# - members.age_band: ['12', '12 - 17', '12-17', '18 - 34', '18 to 34', '18-34', '35 - 59', '35 to 59', '35-59', '60 plus', '60+', 'under 12']
+# - members.membership_type: ['concession', 'junior', 'standard']
+# - items.category: ['children', "children's", 'childrens', 'fiction', 'film', 'films', 'non fiction', 'non-fiction', 'nonfiction', 'ref.', 'reference']
+# - items.item_type: ['audiobook', 'book', 'dvd']
+
 
 # config.py: settings for the reusable medallion pipeline
 
@@ -84,3 +90,27 @@ FOREIGN_KEYS = [
 #   "warn" = keep the rows, print a warning and save them to a report (nothing is lost)
 #   "fail" = stop the pipeline so the problem must be fixed first
 ON_KEY_ERROR = "warn"
+
+# Map different spellings of the same group to one standard value
+VALUE_MAP = {
+    "age_band": {
+        "12 - 17": "12-17",
+        "18 - 34": "18-34", "18 to 34": "18-34",
+        "35 - 59": "35-59", "35 to 59": "35-59",
+        "60 plus": "60+",
+        "12": "under 12",          # see the note below
+    },
+    "category": {
+        "children's": "children", "childrens": "children",
+        "films": "film",
+        "non fiction": "non-fiction", "nonfiction": "non-fiction",
+        "ref.": "reference",
+    },
+}
+
+ALLOWED_VALUES = {
+    ("members", "age_band"):        ["under 12", "12-17", "18-34", "35-59", "60+"],
+    ("members", "membership_type"): ["standard", "junior", "concession"],
+    ("items", "category"):          ["children", "fiction", "film", "non-fiction", "reference"],
+    ("items", "item_type"):         ["audiobook", "book", "dvd"],
+}
