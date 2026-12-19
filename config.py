@@ -14,3 +14,18 @@ FILES = {
     "items": "items.csv",
     "members": "members.csv",
 }
+
+# Date formats found in the raw data (loan_date, due_date, return_date, join_date).
+# The raw files write dates in several different ways, so silver needs to know
+# every format in order to convert them all into one standard format (YYYY-MM-DD).
+# Silver tries them in this order and uses the first one that fits.
+# Kept here in the config (not in the code) so that if new data uses another
+# date format, only this list needs updating.
+#   %Y = 4-digit year, %m = month, %d = day
+DATE_FORMATS = [
+    "%Y-%m-%d",   # 2024-03-15
+    "%d/%m/%Y",   # 15/03/2024  (day first, so 03/04/2024 is read as 3 April)
+    "%d-%m-%Y",   # 15-03-2024
+    "%m/%d/%Y",   # 03/15/2024  (US style, only used if day-first doesn't fit)
+    "%Y/%m/%d",   # 2024/03/15
+]
