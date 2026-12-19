@@ -2,6 +2,7 @@
 # PROMPT : the function to fix date format doesn't work properly when the input is in the certain format e.g. 13 Jan 2019 so will fix the function for date
 # PROMPT : Make adjustment to the silver function to make sure that it's cover all the duplication issues for all table
 # PROMPT : Make adjustment to the silver function to make sure that it's cover all the formatting issue for all column not just column with issues
+# PROMPT : column title from table items don't have casing rule applied yet, adjust the rule in config.py to cover title as well
 
 # config.py: settings for the reusable medallion pipeline
 
@@ -43,3 +44,4 @@ UPPER_COLUMNS = ["postcode"]                                                    
 LOWER_COLUMNS = ["category", "item_type", "age_band", "membership_type"]           # trim + lower, so groups match
 DATE_COLUMNS  = ["loan_date", "due_date", "return_date", "join_date"]              # -> YYYY-MM-DD
 MONEY_COLUMNS = ["replacement_cost", "fine_charged"]                               # remove symbols -> number
+LOWER_COLUMNS = ["category", "item_type", "age_band", "membership_type", "title"]   # trim + lower, so groups match
