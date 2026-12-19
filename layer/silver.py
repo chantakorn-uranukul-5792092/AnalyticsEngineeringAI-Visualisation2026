@@ -73,28 +73,35 @@ def clean_table(df):
             df[col] = clean_money(df[col])
     return df
 
-# ---------- Table relationships ----------
-# Primary key: the column that uniquely identifies each row
-PRIMARY_KEYS = {
-    "branches": "branch_id",
-    "items": "item_id",
-    "loans": "loan_id",
-    "members": "member_id",
-}
+# ---------- key checks ----------
+def check_keys(silver):
+    # Check primary and foreign key rules from config.py; save any broken rows to a report
+    problems = []
 
-# Foreign keys: (table, column) must match (other table, its primary key)
-FOREIGN_KEYS = [
-    ("loans", "member_id",        "members",  "member_id"),
-    ("loans", "item_id",          "items",    "item_id"),
-    ("loans", "branch_id",        "branches", "branch_id"),
-    ("items", "home_branch_id",   "branches", "branch_id"),
-    ("members", "home_branch_id", "branches", "branch_id"),
-]
+    for table, pk in config.PRIMARY_KEYS.items():
+        df = silver[table]
+        bad = df[df[pk].isna() | df[pk].duplicated(keep=False)]
+        for _, row in bad.iterrows():
+            problems.append({"rule": f"primary key {table}.{pk}", "table": table,
+                             "value": row[pk], "issue": "missing" if pd.isna(row[pk]) else "repeated"})
 
-# What silver does if a key rule is broken:
-#   "warn" = keep the rows, print a warning and save them to a report (nothing is lost)
-#   "fail" = stop the pipeline so the problem must be fixed first
-ON_KEY_ERROR = "warn"
+    for table, col, ref_table, ref_pk in config.FOREIGN_KEYS:
+        valid = set(silver[ref_table][ref_pk].dropna())
+        links = silver[table][col]
+        for value in links[links.notna() & ~links.isin(valid)]:
+            problems.append({"rule": f"foreign key {table}.{col} -> {ref_table}.{ref_pk}",
+                             "table": table, "value": value, "issue": "no matching row"})
+
+    report = pd.DataFrame(problems, columns=["rule", "table", "value", "issue"])
+    report.to_csv(f"{config.SILVER_DIR}/key_issues_report.csv", index=False)
+
+    if report.empty:
+        print("\n✅ All primary and foreign keys are valid")
+    else:
+        print(f"\n⚠️ {len(report)} key problems found (saved to key_issues_report.csv):")
+        print(report.groupby(["rule", "issue"]).size().to_string())
+        if config.ON_KEY_ERROR == "fail":
+            raise ValueError("Key rules broken: see key_issues_report.csv")
 
 # ---------- silver build ----------
 def build_silver():
