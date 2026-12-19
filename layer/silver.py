@@ -20,6 +20,7 @@
 # PROMPT : Make adjustment to the silver function to make sure that it's cover all the formatting issue for all column not just column with issues
 # PROMPT : Adjust the config.py and pipeline.py to cover all the potential stray symbols in all columns
 # PROMPT : Adding rules to config.py and layer/silver.py to ensure that all the table have primary key and foreign key that allow all the table to be connected to each other
+# PROMPT : I will remove the clean function in the silver stage again after i fix the formating issue. I will add a flag for table loans for rows which member_id not in table members and item_id not in table items as data in the main table not update yet and have to be update.
 
 # Silver layer: clean the bronze tables into silver tables.
 # Rules come from config.py and are applied to EVERY column of the right type in EVERY table,
@@ -108,20 +109,38 @@ def build_silver():
     os.makedirs(config.SILVER_DIR, exist_ok=True)
     silver = {}
 
+    # 1. Clean every table
     for name in config.FILES:
         df = pd.read_csv(f"{config.BRONZE_DIR}/bronze_{name}.csv", dtype=str)
         df = df.drop(columns=["_source_file", "_loaded_at"])      # load info not needed in silver
 
-        # Drop exact duplicate rows in EVERY table, so duplicates in new data are always removed
+        # Drop exact duplicate rows in EVERY table
         before = len(df)
         df = df.drop_duplicates()
-        print(f"{name}: {before - len(df)} exact duplicates dropped")
+        exact = before - len(df)
 
-        silver[name] = clean_table(df)
-        silver[name].to_csv(f"{config.SILVER_DIR}/silver_{name}.csv", index=False)
-        print(f"silver_{name}: {len(silver[name])} rows")
+        # Clean, then drop again: some rows only become duplicates once formatting is fixed
+        df = clean_table(df)
+        before_clean = len(df)
+        df = df.drop_duplicates()
+        print(f"{name}: {exact} exact duplicates + {before_clean - len(df)} duplicates after cleaning dropped")
 
-    # Missing values note: record every missing value kept, for future use cases
+        silver[name] = df
+
+    # 2. Flag loans whose member or item is not in the main tables yet (need updating)
+    loans = silver["loans"]
+    loans["member_not_found"] = ~loans["member_id"].isin(silver["members"]["member_id"])
+    loans["item_not_found"] = ~loans["item_id"].isin(silver["items"]["item_id"])
+    loans["needs_update"] = loans["member_not_found"] | loans["item_not_found"]
+    print(f"\nloans flagged: {loans['member_not_found'].sum()} unknown member, "
+          f"{loans['item_not_found'].sum()} unknown item, {loans['needs_update'].sum()} need update")
+
+    # 3. Save each silver table (overwrite = safe rerun)
+    for name, df in silver.items():
+        df.to_csv(f"{config.SILVER_DIR}/silver_{name}.csv", index=False)
+        print(f"silver_{name}: {len(df)} rows")
+
+    # 4. Missing values note: record every missing value kept, for future use cases
     notes = [{"table": f"silver_{n}", "column": c, "missing_values": int(m),
               "rows": len(df), "percent_missing": round(100 * m / len(df), 1)}
              for n, df in silver.items() for c, m in df.isna().sum().items() if m > 0]
@@ -130,4 +149,5 @@ def build_silver():
     print("\nMissing values kept in silver:")
     print(report.to_string(index=False) if len(report) else "none")
 
-    check_keys(silver)     # enforce the relationship rules from config.py
+    # 5. Enforce the relationship rules from config.py
+    check_keys(silver)
