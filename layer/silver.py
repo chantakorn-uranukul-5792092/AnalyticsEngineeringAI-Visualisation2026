@@ -15,7 +15,9 @@
 
 
 # will keep notes of all the missing values that have not been remove so in the futher if there are use case for these data we are aware of the missing values
-# PROMPT :  Make adjustment to the silver function to make sure that it's cover all the formatting issue for all column not just column with issues
+
+# PROMPT : Make adjustment to the silver function to make sure that it's cover all the duplication issues for all table
+# PROMPT : Make adjustment to the silver function to make sure that it's cover all the formatting issue for all column not just column with issues
 
 # Silver layer: clean the bronze tables into silver tables.
 # Rules come from config.py and are applied to EVERY column of the right type in EVERY table,
@@ -65,8 +67,10 @@ def build_silver():
         df = pd.read_csv(f"{config.BRONZE_DIR}/bronze_{name}.csv", dtype=str)
         df = df.drop(columns=["_source_file", "_loaded_at"])      # load info not needed in silver
 
-        if name in config.DEDUPE_TABLES:
-            df = df.drop_duplicates()                              # Decision: drop exact duplicates (60 loans, 24 members)
+        # Drop exact duplicate rows in EVERY table, so duplicates in new data are always removed
+        before = len(df)
+        df = df.drop_duplicates()
+        print(f"{name}: {before - len(df)} exact duplicates dropped")
 
         silver[name] = clean_table(df)
         silver[name].to_csv(f"{config.SILVER_DIR}/silver_{name}.csv", index=False)
