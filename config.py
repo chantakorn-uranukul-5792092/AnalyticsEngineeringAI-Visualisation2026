@@ -10,6 +10,7 @@
 # - members.membership_type: ['concession', 'junior', 'standard']
 # - items.category: ['children', "children's", 'childrens', 'fiction', 'film', 'films', 'non fiction', 'non-fiction', 'nonfiction', 'ref.', 'reference']
 # - items.item_type: ['audiobook', 'book', 'dvd']
+# PROMPT : test to flag all the missing values to make sure that any new missing value is verified and decision whether to keep it is made by me
 
 
 # config.py: settings for the reusable medallion pipeline
@@ -113,4 +114,12 @@ ALLOWED_VALUES = {
     ("members", "membership_type"): ["standard", "junior", "concession"],
     ("items", "category"):          ["children", "fiction", "film", "non-fiction", "reference"],
     ("items", "item_type"):         ["audiobook", "book", "dvd"],
+}
+
+# Missing values I have reviewed and decided to keep: (table, column) -> approved count
+# Any other missing value, or more than this count, is flagged for my decision.
+APPROVED_MISSING = {
+    ("items", "replacement_cost"): 24,    # not used in analysis
+    ("loans", "return_date"):      245,   # likely not returned yet
+    ("loans", "fine_charged"):     729,   # not used in analysis
 }
