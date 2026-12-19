@@ -18,6 +18,7 @@
 
 # PROMPT : Make adjustment to the silver function to make sure that it's cover all the duplication issues for all table
 # PROMPT : Make adjustment to the silver function to make sure that it's cover all the formatting issue for all column not just column with issues
+# PROMPT : Adjust the config.py and pipeline.py to cover all the potential stray symbols in all columns
 
 # Silver layer: clean the bronze tables into silver tables.
 # Rules come from config.py and are applied to EVERY column of the right type in EVERY table,
@@ -31,6 +32,17 @@ def clean_whitespace(s):
     # Remove spaces at the start/end; a cell that is only spaces becomes missing
     return s.str.strip().replace("", pd.NA)
 
+def clean_symbols(s, col):
+    # Remove stray symbols, using stricter rules for IDs and postcodes
+    if col in config.ID_COLUMNS:
+        return s.str.replace(config.ID_ALLOWED, "", regex=True)
+    if col in config.UPPER_COLUMNS:                      # postcode
+        return s.str.replace(config.POSTCODE_ALLOWED, "", regex=True)
+    s = s.str.replace(config.STRAY_SYMBOLS, "", regex=True)
+    if col not in config.FREE_TEXT_COLUMNS:
+        s = s.str.replace(config.EXTRA_STRAY_SYMBOLS, "", regex=True)
+    return s
+
 def clean_date(s):
     # Try each known format and keep the first that fits -> YYYY-MM-DD. Blanks stay missing.
     result = pd.Series(pd.NaT, index=s.index)
@@ -43,9 +55,11 @@ def clean_money(s):
     return pd.to_numeric(s.str.replace(r"[^0-9.\-]", "", regex=True), errors="coerce")
 
 def clean_table(df):
-    # 1. Whitespace: trim EVERY column
+    # 1. Whitespace and stray symbols: clean EVERY column (money keeps its own rule)
     for col in df.columns:
         df[col] = clean_whitespace(df[col])
+        if col not in config.MONEY_COLUMNS:
+            df[col] = clean_whitespace(clean_symbols(df[col], col))   # trim again after removing symbols
     # 2. Casing, dates and money: apply by column type wherever the column exists
     for col in df.columns:
         if col in config.ID_COLUMNS or col in config.UPPER_COLUMNS:
