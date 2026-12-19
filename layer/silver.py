@@ -15,84 +15,67 @@
 
 
 # will keep notes of all the missing values that have not been remove so in the futher if there are use case for these data we are aware of the missing values
+# PROMPT :  Make adjustment to the silver function to make sure that it's cover all the formatting issue for all column not just column with issues
 
-
-# Silver layer: clean the bronze tables into silver tables, following my decision list.
-# Every run rebuilds the files from bronze, so reruns are safe.
+# Silver layer: clean the bronze tables into silver tables.
+# Rules come from config.py and are applied to EVERY column of the right type in EVERY table,
+# so new formatting issues in new data are also cleaned. Reruns are safe (files are overwritten).
 import os
 import pandas as pd
 import config
 
 # ---------- cleaning helpers ----------
-def clean_text_lower(s):
-    # Fix whitespace and casing (lowercase)
-    return s.str.strip().str.lower()
-
-def clean_text_upper(s):
-    # Fix whitespace and casing (UPPERCASE: IDs and postcodes, so joins still match)
-    return s.str.strip().str.upper()
+def clean_whitespace(s):
+    # Remove spaces at the start/end; a cell that is only spaces becomes missing
+    return s.str.strip().replace("", pd.NA)
 
 def clean_date(s):
-    # Fix the date format: try each known format, result is YYYY-MM-DD. Blanks stay missing.
-    s = s.str.strip()
+    # Try each known format and keep the first that fits -> YYYY-MM-DD. Blanks stay missing.
     result = pd.Series(pd.NaT, index=s.index)
     for fmt in config.DATE_FORMATS:
         result = result.fillna(pd.to_datetime(s, format=fmt, errors="coerce"))
     return result.dt.date
 
 def clean_money(s):
-    # Remove symbols like £ and $, and keep missing values as missing
+    # Remove symbols like £ and $, keep the minus sign; blanks stay missing
     return pd.to_numeric(s.str.replace(r"[^0-9.\-]", "", regex=True), errors="coerce")
 
-def load_bronze(name):
-    df = pd.read_csv(f"{config.BRONZE_DIR}/bronze_{name}.csv", dtype=str)
-    return df.drop(columns=["_source_file", "_loaded_at"])     # load info not needed in silver
+def clean_table(df):
+    # 1. Whitespace: trim EVERY column
+    for col in df.columns:
+        df[col] = clean_whitespace(df[col])
+    # 2. Casing, dates and money: apply by column type wherever the column exists
+    for col in df.columns:
+        if col in config.ID_COLUMNS or col in config.UPPER_COLUMNS:
+            df[col] = df[col].str.upper()
+        elif col in config.LOWER_COLUMNS:
+            df[col] = df[col].str.lower()
+        elif col in config.DATE_COLUMNS:
+            df[col] = clean_date(df[col])
+        elif col in config.MONEY_COLUMNS:
+            df[col] = clean_money(df[col])
+    return df
 
 # ---------- silver build ----------
 def build_silver():
     os.makedirs(config.SILVER_DIR, exist_ok=True)
     silver = {}
 
-    # branches: no issues in the decision list, copy as is
-    silver["branches"] = load_bronze("branches")
+    for name in config.FILES:
+        df = pd.read_csv(f"{config.BRONZE_DIR}/bronze_{name}.csv", dtype=str)
+        df = df.drop(columns=["_source_file", "_loaded_at"])      # load info not needed in silver
 
-    # items
-    items = load_bronze("items")
-    items["category"] = clean_text_lower(items["category"])              # Decision: category whitespace + casing
-    items["replacement_cost"] = clean_money(items["replacement_cost"])   # Decision: remove symbol, keep 24 missing
-    silver["items"] = items
+        if name in config.DEDUPE_TABLES:
+            df = df.drop_duplicates()                              # Decision: drop exact duplicates (60 loans, 24 members)
 
-    # loans
-    loans = load_bronze("loans")
-    loans = loans.drop_duplicates()                                       # Decision: drop the 60 exact duplicates
-    loans["branch_id"] = clean_text_upper(loans["branch_id"])            # Decision: branch_id whitespace + casing
-    loans["loan_date"] = clean_date(loans["loan_date"])                  # Decision: loan_date format
-    loans["due_date"] = clean_date(loans["due_date"])                    # Decision: due_date format
-    loans["return_date"] = clean_date(loans["return_date"])              # Decision: return_date format, keep 245 missing (not returned yet)
-    loans["fine_charged"] = clean_money(loans["fine_charged"])           # Decision: remove symbol, keep 733 missing
-    silver["loans"] = loans
-
-    # members
-    members = load_bronze("members")
-    members = members.drop_duplicates()                                   # Decision: drop the 24 exact duplicates
-    members["join_date"] = clean_date(members["join_date"])              # Decision: join_date format
-    members["age_band"] = clean_text_lower(members["age_band"])          # Decision: age_band whitespace + casing
-    members["postcode"] = clean_text_upper(members["postcode"])          # Decision: postcode whitespace + casing
-    silver["members"] = members
-
-    # Save each silver table (overwrite = safe rerun)
-    for name, df in silver.items():
-        df.to_csv(f"{config.SILVER_DIR}/silver_{name}.csv", index=False)
-        print(f"silver_{name}: {len(df)} rows")
+        silver[name] = clean_table(df)
+        silver[name].to_csv(f"{config.SILVER_DIR}/silver_{name}.csv", index=False)
+        print(f"silver_{name}: {len(silver[name])} rows")
 
     # Missing values note: record every missing value kept, for future use cases
-    notes = []
-    for name, df in silver.items():
-        for col, n in df.isna().sum().items():
-            if n > 0:
-                notes.append({"table": f"silver_{name}", "column": col,
-                              "missing_values": int(n), "rows": len(df),
-                              "percent_missing": round(100 * n / len(df), 1)})
+    notes = [{"table": f"silver_{n}", "column": c, "missing_values": int(m),
+              "rows": len(df), "percent_missing": round(100 * m / len(df), 1)}
+             for n, df in silver.items() for c, m in df.isna().sum().items() if m > 0]
     report = pd.DataFrame(notes)
     report.to_csv(f"{config.SILVER_DIR}/missing_values_report.csv", index=False)
     print("\nMissing values kept in silver:")
