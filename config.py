@@ -1,5 +1,6 @@
 # PROMPT : build me a reusable medallion pipeline (bronze, silver, gold) in Python with the 4 csv file i uploaded in the data/raw folder (branches, loans, items, and members)
 # PROMPT : the function to fix date format doesn't work properly when the input is in the certain format e.g. 13 Jan 2019 so will fix the function for date
+# PROMPT : Make adjustment to the silver function to make sure that it's cover all the formatting issue for all column not just column with issues
 
 # config.py: settings for the reusable medallion pipeline
 
@@ -33,3 +34,12 @@ DATE_FORMATS = [
     "%d-%b-%Y",            # 13-Jan-2019       <- new
     "%Y-%m-%d %H:%M:%S",   # 2019-01-13 10:30:00 (date with time) <- new
 ]
+
+# Cleaning rules by column type. Applied in every table where the column exists.
+# Any text column not listed here is still trimmed (whitespace removed).
+ID_COLUMNS    = ["branch_id", "item_id", "loan_id", "member_id", "home_branch_id"]  # trim + UPPER, so joins match
+UPPER_COLUMNS = ["postcode"]                                                      # trim + UPPER
+LOWER_COLUMNS = ["category", "item_type", "age_band", "membership_type"]           # trim + lower, so groups match
+DATE_COLUMNS  = ["loan_date", "due_date", "return_date", "join_date"]              # -> YYYY-MM-DD
+MONEY_COLUMNS = ["replacement_cost", "fine_charged"]                               # remove symbols -> number
+DEDUPE_TABLES = ["loans", "members"]                                               # drop exact duplicates
