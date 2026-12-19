@@ -4,6 +4,7 @@
 # PROMPT : Make adjustment to the silver function to make sure that it's cover all the formatting issue for all column not just column with issues
 # PROMPT : column title from table items don't have casing rule applied yet, adjust the rule in config.py to cover title as well
 # PROMPT : Adjust the config.py and pipeline.py to cover all the potential stray symbols in all columns
+# PROMPT : Adding rules to config.py and layer/silver.py to ensure that all the table have primary key and foreign key that allow all the table to be connected to each other
 
 # config.py: settings for the reusable medallion pipeline
 
@@ -60,3 +61,26 @@ FREE_TEXT_COLUMNS = ["title"]
 # IDs and postcodes may only contain letters, numbers, "-" and "_" (postcode also a space)
 ID_ALLOWED = r"[^A-Za-z0-9_\-]"
 POSTCODE_ALLOWED = r"[^A-Za-z0-9 ]"
+
+# ---------- Table relationships ----------
+# Primary key: the column that uniquely identifies each row
+PRIMARY_KEYS = {
+    "branches": "branch_id",
+    "items": "item_id",
+    "loans": "loan_id",
+    "members": "member_id",
+}
+
+# Foreign keys: (table, column) must match (other table, its primary key)
+FOREIGN_KEYS = [
+    ("loans", "member_id",        "members",  "member_id"),
+    ("loans", "item_id",          "items",    "item_id"),
+    ("loans", "branch_id",        "branches", "branch_id"),
+    ("items", "home_branch_id",   "branches", "branch_id"),
+    ("members", "home_branch_id", "branches", "branch_id"),
+]
+
+# What silver does if a key rule is broken:
+#   "warn" = keep the rows, print a warning and save them to a report (nothing is lost)
+#   "fail" = stop the pipeline so the problem must be fixed first
+ON_KEY_ERROR = "warn"
