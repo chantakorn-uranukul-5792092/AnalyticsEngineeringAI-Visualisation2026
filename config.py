@@ -12,6 +12,7 @@
 # - items.item_type: ['audiobook', 'book', 'dvd']
 # PROMPT : test to flag all the missing values to make sure that any new missing value is verified and decision whether to keep it is made by me
 # PROMPT : Postcode 32 missing values was missing from the decision list, will update the deicision list and also config.py
+# PROMPT : Added the expected column in config.py to confim what are the expected column
 
 
 # config.py: settings for the reusable medallion pipeline
@@ -124,4 +125,12 @@ APPROVED_MISSING = {
     ("loans", "return_date"):      245,   # likely not returned yet
     ("loans", "fine_charged"):     729,   # not used in analysis
     ("members", "postcode"):       32,    # kept: not used in analysis
+}
+
+# Expected columns in each raw file. A missing or extra column gets flagged before the pipeline runs.
+EXPECTED_COLUMNS = {
+    "branches": ["branch_id", "branch_name", "area", "opened_year"],
+    "items":    ["item_id", "title", "item_type", "category", "replacement_cost", "home_branch_id"],
+    "loans":    ["loan_id", "member_id", "item_id", "branch_id", "loan_date", "due_date", "return_date", "fine_charged"],
+    "members":  ["member_id", "join_date", "age_band", "membership_type", "home_branch_id", "postcode"],
 }
