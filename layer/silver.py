@@ -1,5 +1,4 @@
 # PROMPT : Make the function for silver to clean the bronze table into silver tables, following this decision list exactly:
-
 # - replacement_cost (table items) will be leaving the 24 missing value as is because we will not be using data from this column but will be fixing the format issue by removing the symbol
 # - category (table items) will be fixing the whitespace and casing issue
 # - branch_id (table loans) will be fixing the whitespace and casing issue
@@ -12,8 +11,6 @@
 # - join_date (table members) will be fxing the date/time format
 # - age_band (table members) will be fixing the whitespace and casing issue
 # - post_code (table members) will be fixing whitespace and casing issue
-
-
 # will keep notes of all the missing values that have not been remove so in the futher if there are use case for these data we are aware of the missing values
 
 # PROMPT : Make adjustment to the silver function to make sure that it's cover all the duplication issues for all table
@@ -21,6 +18,12 @@
 # PROMPT : Adjust the config.py and pipeline.py to cover all the potential stray symbols in all columns
 # PROMPT : Adding rules to config.py and layer/silver.py to ensure that all the table have primary key and foreign key that allow all the table to be connected to each other
 # PROMPT : I will remove the clean function in the silver stage again after i fix the formating issue. I will add a flag for table loans for rows which member_id not in table members and item_id not in table items as data in the main table not update yet and have to be update.
+# PROMPT : Flagged all the data is unexpected from the categorical data. Here are the value that we expecting
+# - members.age_band: ['12', '12 - 17', '12-17', '18 - 34', '18 to 34', '18-34', '35 - 59', '35 to 59', '35-59', '60 plus', '60+', 'under 12']
+# - members.membership_type: ['concession', 'junior', 'standard']
+# - items.category: ['children', "children's", 'childrens', 'fiction', 'film', 'films', 'non fiction', 'non-fiction', 'nonfiction', 'ref.', 'reference']
+# - items.item_type: ['audiobook', 'book', 'dvd']
+
 
 # Silver layer: clean the bronze tables into silver tables.
 # Rules come from config.py and are applied to EVERY column of the right type in EVERY table,
@@ -72,6 +75,10 @@ def clean_table(df):
             df[col] = clean_date(df[col])
         elif col in config.MONEY_COLUMNS:
             df[col] = clean_money(df[col])
+    # Standardise group names, e.g. "18 to 34" -> "18-34"
+    for col, mapping in config.VALUE_MAP.items():
+        if col in df.columns:
+            df[col] = df[col].replace(mapping)
     return df
 
 # ---------- key checks ----------
