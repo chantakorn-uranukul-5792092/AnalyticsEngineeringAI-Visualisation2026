@@ -3,6 +3,7 @@
 # PROMPT : Make adjustment to the silver function to make sure that it's cover all the duplication issues for all table
 # PROMPT : Make adjustment to the silver function to make sure that it's cover all the formatting issue for all column not just column with issues
 # PROMPT : column title from table items don't have casing rule applied yet, adjust the rule in config.py to cover title as well
+# PROMPT : Adjust the config.py and pipeline.py to cover all the potential stray symbols in all columns
 
 # config.py: settings for the reusable medallion pipeline
 
@@ -45,3 +46,17 @@ LOWER_COLUMNS = ["category", "item_type", "age_band", "membership_type"]        
 DATE_COLUMNS  = ["loan_date", "due_date", "return_date", "join_date"]              # -> YYYY-MM-DD
 MONEY_COLUMNS = ["replacement_cost", "fine_charged"]                               # remove symbols -> number
 LOWER_COLUMNS = ["category", "item_type", "age_band", "membership_type", "title"]   # trim + lower, so groups match
+
+
+# Stray symbols: removed from every text column before any other cleaning,
+# so values like "#BR02*" or "*2025-02-01" can still be read.
+STRAY_SYMBOLS = r"[#*@£$€%^~|`<>{}\[\]\\]"
+
+# "!" and "?" are also stray, except in free-text columns where they can be real
+# (e.g. a book title "Where's Wally?")
+EXTRA_STRAY_SYMBOLS = r"[!?]"
+FREE_TEXT_COLUMNS = ["title"]
+
+# IDs and postcodes may only contain letters, numbers, "-" and "_" (postcode also a space)
+ID_ALLOWED = r"[^A-Za-z0-9_\-]"
+POSTCODE_ALLOWED = r"[^A-Za-z0-9 ]"
