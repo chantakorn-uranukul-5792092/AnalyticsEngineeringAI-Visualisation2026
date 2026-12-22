@@ -6,6 +6,7 @@
 # - items_in_stock divided by the count of members based on home_branch_id
 # Save it to the gold table
 # PROMPT: Adjust to read the report year from config.py
+# PROMPT : Adding loans per item by category to the brief, adjust the code for gold to add this new metrics also
 
 # gold.py: gold_branch_monthly, one row per branch per month of 2025
 import os
@@ -53,3 +54,12 @@ def build_gold():
     gold.to_csv(f"{config.GOLD_DIR}/gold_branch_monthly.csv", index=False)
     print(gold.head(10))
     print(f"Total rows: {len(gold)}")
+
+    # Second gold table: how often each category is borrowed, to show what kind of stock to add
+    # Loans with an unknown item are left out, because their category is not known
+    category = items.groupby("category").size().rename("items_in_stock").reset_index()
+    loans_by_category = loans.merge(items[["item_id", "category"]], on="item_id").groupby("category").size()
+    category["loans"] = category["category"].map(loans_by_category).fillna(0).astype(int)
+    category["loans_per_item"] = (category["loans"] / category["items_in_stock"]).round(2)
+    category.to_csv(f"{config.GOLD_DIR}/gold_category_demand.csv", index=False)
+    print(category)
