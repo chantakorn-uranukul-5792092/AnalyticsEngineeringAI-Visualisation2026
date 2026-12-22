@@ -23,6 +23,7 @@
 # - members.membership_type: ['concession', 'junior', 'standard']
 # - items.category: ['children', "children's", 'childrens', 'fiction', 'film', 'films', 'non fiction', 'non-fiction', 'nonfiction', 'ref.', 'reference']
 # - items.item_type: ['audiobook', 'book', 'dvd']
+# PROMPT : move my silver checks from the Colab notebook into silver.py
 
 
 # Silver layer: clean the bronze tables into silver tables.
@@ -158,3 +159,59 @@ def build_silver():
 
     # 5. Enforce the relationship rules from config.py
     check_keys(silver)
+
+
+# ---------- silver checks ----------
+def run_check(name, bad_rows, action):
+    """
+    Print how many rows break a rule and what the pipeline does about it.
+    INPUT: The name of the check, the rows that break it, and an action:
+           "fail" = stop the pipeline, "flag" = keep the rows and report them
+    OUTPUT: One printed line, or a ValueError if a "fail" check finds bad rows
+    """
+    outcomes = {"fail": "PIPELINE STOPS", "flag": "rows kept and flagged"}
+    n = len(bad_rows)
+    print(f"{name:<45} {n:>6} rows  {'ok' if n == 0 else outcomes[action]}")
+    if n > 0 and action == "fail":
+        raise ValueError(f"Check failed: {name} ({n} rows)")
+
+def check_silver():
+    """
+    Check the finished silver tables. Each check selects the BAD rows.
+    INPUT: None (reads the saved silver files)
+    OUTPUT: Printed results. The tables are not changed
+    """
+    silver = {name: pd.read_csv(f"{config.SILVER_DIR}/silver_{name}.csv") for name in config.FILES}
+    loans, members, items, branches = (silver[t] for t in ["loans", "members", "items", "branches"])
+
+    # Unique, not null: a repeated ID would be counted twice in gold
+    for table, pk in config.PRIMARY_KEYS.items():
+        df = silver[table]
+        run_check(f"{table}: {pk} is unique, not missing", df[df[pk].isna() | df[pk].duplicated(keep=False)], action="fail")
+
+    # Not null: a loan or member without a date would be left out of gold
+    run_check("loans: loan_date is not missing", loans[loans["loan_date"].isna()], action="fail")
+    run_check("members: join_date is not missing", members[members["join_date"].isna()], action="fail")
+
+    # Relationships: gold counts by branch, so an unknown or missing branch would be left out
+    known = branches["branch_id"]
+    run_check("loans: branch_id is a known branch", loans[~loans["branch_id"].isin(known)], action="fail")
+    run_check("items: home_branch_id is a known branch", items[~items["home_branch_id"].isin(known)], action="fail")
+    run_check("members: home_branch_id is a known branch", members[~members["home_branch_id"].isin(known)], action="fail")
+
+    # Relationships: these are real loans, so I keep them (member_not_found, item_not_found)
+    run_check("loans: member_id exists in members", loans[loans["member_not_found"]], action="flag")
+    run_check("loans: item_id exists in items", loans[loans["item_not_found"]], action="flag")
+
+    # Accepted values: gold does not use these columns
+    for (table, col), accepted in config.ALLOWED_VALUES.items():
+        df = silver[table]
+        run_check(f"{table}: {col} is an accepted value", df[~df[col].isin(accepted)], action="flag")
+
+    # Impossible values: these do not change which branch or month a loan belongs to
+    loan_date = pd.to_datetime(loans["loan_date"])
+    return_date = pd.to_datetime(loans["return_date"])
+    join_date = pd.to_datetime(loans["member_id"].map(members.set_index("member_id")["join_date"]))
+    run_check("loans: returned on or after loan_date", loans[return_date < loan_date], action="flag")
+    run_check("loans: made on or after join_date", loans[loan_date < join_date], action="flag")
+    run_check("loans: fine_charged is not negative", loans[loans["fine_charged"] < 0], action="flag")
