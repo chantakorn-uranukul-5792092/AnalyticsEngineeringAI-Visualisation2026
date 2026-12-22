@@ -7,7 +7,7 @@
 # Settings come from config.py, and the logic for each layer lives in the layer/ folder.
 import config
 from layer.bronze import build_bronze
-Adjust to read the report year from config.py
+from layer.silver import build_silver, check_silver
 from layer.gold import build_gold
 
 print("Raw data folder:", config.RAW_DIR)
