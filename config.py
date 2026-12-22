@@ -13,6 +13,7 @@
 # PROMPT : test to flag all the missing values to make sure that any new missing value is verified and decision whether to keep it is made by me
 # PROMPT : Postcode 32 missing values was missing from the decision list, will update the deicision list and also config.py
 # PROMPT : Added the expected column in config.py to confim what are the expected column
+# PROMPT : Move report year to config and correct missing return date count
 
 
 # config.py: settings for the reusable medallion pipeline
@@ -21,6 +22,9 @@ RAW_DIR = "data/raw"
 BRONZE_DIR = "data/bronze"
 SILVER_DIR = "data/silver"
 GOLD_DIR = "data/gold"
+
+# Year of loans that gold reports on
+YEAR = 2025
 
 FILES = {
     "branches": "branches.csv",
@@ -122,7 +126,7 @@ ALLOWED_VALUES = {
 # Any other missing value, or more than this count, is flagged for my decision.
 APPROVED_MISSING = {
     ("items", "replacement_cost"): 24,    # not used in analysis
-    ("loans", "return_date"):      245,   # likely not returned yet
+    ("loans", "return_date"):      244,   # likely not returned yet
     ("loans", "fine_charged"):     729,   # not used in analysis
     ("members", "postcode"):       32,    # kept: not used in analysis
 }
