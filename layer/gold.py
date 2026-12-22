@@ -7,6 +7,7 @@
 # Save it to the gold table
 # PROMPT: Adjust to read the report year from config.py
 # PROMPT : Adding loans per item by category to the brief, adjust the code for gold to add this new metrics also
+# PROMPT : Adjust the code for table loan per item to by branch
 
 # gold.py: gold_branch_monthly, one row per branch per month of 2025
 import os
@@ -55,11 +56,16 @@ def build_gold():
     print(gold.head(10))
     print(f"Total rows: {len(gold)}")
 
-    # Second gold table: how often each category is borrowed, to show what kind of stock to add
+    # Second gold table: loans and stock by branch and category, to show what kind of stock each branch needs
     # Loans with an unknown item are left out, because their category is not known
-    category = items.groupby("category").size().rename("items_in_stock").reset_index()
-    loans_by_category = loans.merge(items[["item_id", "category"]], on="item_id").groupby("category").size()
-    category["loans"] = category["category"].map(loans_by_category).fillna(0).astype(int)
-    category["loans_per_item"] = (category["loans"] / category["items_in_stock"]).round(2)
-    category.to_csv(f"{config.GOLD_DIR}/gold_category_demand.csv", index=False)
-    print(category)
+    loans_cat = loans.merge(items[["item_id", "category"]], on="item_id")
+    grid = pd.MultiIndex.from_product([branches["branch_id"], sorted(items["category"].dropna().unique())],
+                                      names=["branch_id", "category"])
+    by_category = pd.DataFrame({
+        "loans": loans_cat.groupby(["branch_id", "category"]).size().reindex(grid, fill_value=0),
+        "items_in_stock": items.groupby(["home_branch_id", "category"]).size().reindex(grid, fill_value=0),
+    }).reset_index()
+    # A branch with no items in a category gets a blank, because dividing by 0 has no meaning
+    by_category["loans_per_item"] = (by_category["loans"] / by_category["items_in_stock"].replace(0, float("nan"))).round(2)
+    by_category.to_csv(f"{config.GOLD_DIR}/gold_branch_category.csv", index=False)
+    print(f"gold_branch_category: {len(by_category)} rows")
