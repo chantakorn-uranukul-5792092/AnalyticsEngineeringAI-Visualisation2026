@@ -5,13 +5,14 @@
 # - loans divided by the count of items based on home_branch_id
 # - items_in_stock divided by the count of members based on home_branch_id
 # Save it to the gold table
+# PROMPT: Adjust to read the report year from config.py
 
 # gold.py: gold_branch_monthly, one row per branch per month of 2025
 import os
 import pandas as pd
 import config
 
-YEAR = 2025
+YEAR = config.YEAR
 
 def load_silver(name):
     return pd.read_csv(f"{config.SILVER_DIR}/silver_{name}.csv")
